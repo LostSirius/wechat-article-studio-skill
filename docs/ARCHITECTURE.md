@@ -2,14 +2,15 @@
 
 ## Layers
 
-1. **Editorial guidance** — `SKILL.md` dispatches to six root-level references.
+1. **Editorial guidance** — `SKILL.md` dispatches to six references in `guides/`.
 2. **Content contract** — a UTF-8 JSON manuscript stores facts and block order without raw HTML.
 3. **Renderer** — `render.py` escapes text, expands only `[[em:...]]`, resolves a style
    (named preset merged with validated manuscript `style` overrides), and emits a strict
    fragment, a no-image fragment with numbered slots, an importable document, and a richer
    preview shell. `gallery.py` runs the renderer across presets for direction review.
 4. **Audit** — `audit.py` parses the fragment, enforces allowlists, checks image states, and
-   reports editorial signals without rewriting source text.
+   reports editorial signals without rewriting source text. The renderer and audit share
+   the same delivery rules in `image_sources.py`.
 5. **Assets** — `prepare_images.py` creates non-destructive web copies; `slideshow.py` makes
    dimensionally stable GIFs from explicit focus coordinates.
 6. **Orchestration** — `build.py` renders, audits, optionally screenshots, and writes a report.

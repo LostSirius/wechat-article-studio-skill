@@ -128,9 +128,11 @@ cp -R wechat-article-studio-skill "$HOME/.cursor/skills/wechat-article-studio"
 
 ### Claude Code、Codex 等
 
-六份指南是普通 Markdown，`scripts/` 提供八个标准 Python CLI，另有一个版本模块，因此可被其他支持自定义指令或脚本调用的代理使用；但不同产品的 Skill 自动发现路径、触发语义、工具权限和上下文加载方式并不相同。本项目只验证 Cursor 目录约定和本地 Python 脚本，不声称对其他代理提供原生或完全等价兼容。
+六份指南是普通 Markdown，`scripts/` 提供八个标准 Python CLI。复制时请保留整个目录，其中包含渲染和审计共用的图片来源判断模块。本项目只验证 Cursor 目录约定和本地 Python 脚本。其他代理的自动发现路径、触发语义和工具权限可能不同。
 
 ## 快速开始
+
+在仓库根目录激活刚才的虚拟环境。PowerShell 使用 `./.venv/Scripts/Activate.ps1`，macOS 和 Linux 使用 `source .venv/bin/activate`。也可以像安装步骤那样直接指定虚拟环境中的 Python。
 
 PowerShell：
 
@@ -223,7 +225,7 @@ python scripts/self_test.py --with-slideshow
 python scripts/hygiene.py . --json
 ```
 
-图片导出会保留 sRGB ICC，并以 `subsampling=0` 输出 JPEG 4:4:4；自测会直接断言这两个行为。
+图片导出保留 sRGB ICC，JPEG 采用 4:4:4，带透明通道或透明调色板的 PNG 会保留透明度。若 `photo.jpg` 和不透明的 `photo.png` 会生成同一个文件，脚本在写入前停止，提示你给其中一张改名。输出目录可以是输入目录的子目录，重复运行时会跳过该目录。
 
 ## 微信的真实限制
 
@@ -252,7 +254,7 @@ python scripts/hygiene.py . --json
 ├── LICENSE · CITATION.cff      # 许可证与引用信息（GitHub 要求置于根目录）
 ├── pyproject.toml · requirements.txt
 ├── guides/                     # 编辑、排版、图片、质量与研究方法
-├── scripts/                    # 8 个 CLI + 1 个版本模块
+├── scripts/                    # 8 个 CLI、版本信息和图片来源判断
 ├── evals/                      # 4 个匿名合成夹具
 ├── examples/manuscript.json
 ├── assets/                     # 1600×450 横幅与 512×512 图标

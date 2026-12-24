@@ -13,6 +13,11 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from .image_sources import image_source
+else:
+    from image_sources import image_source
+
 
 ALLOWED_TAGS = {"section", "p", "span", "table", "tbody", "tr", "td", "img", "br"}
 GLOBAL_ATTRS = {"style"}
@@ -193,15 +198,20 @@ def audit(path: Path, manuscript: Path | None = None) -> dict[str, Any]:
             add(fatals, "missing-image-src", "图片 src 为空")
         if not alt:
             add(fatals, "missing-alt", "图片缺少 alt")
-        if src.startswith("http://"):
+        if not src:
+            continue
+        kind = image_source(src)
+        if kind == "http":
             add(warnings, "insecure-image", "图片使用 HTTP，可能被拦截", src)
-        elif src.startswith("https://") and "mmbiz.qpic.cn" not in src:
+        elif kind == "https":
             add(warnings, "external-image", "外链图片发布前必须转存到微信素材库", src)
-        elif src.startswith("file://"):
+        elif kind == "file":
             add(warnings, "local-image", "file:// 图片只能用于本地预览，发布前必须上传", src)
-        elif not src.startswith(("https://", "data:")):
+        elif kind == "embedded":
+            add(warnings, "local-image", "内嵌或临时图片发布前必须上传到微信素材库")
+        elif kind == "local":
             candidate = (path.parent / src).resolve()
-            if not candidate.exists():
+            if not candidate.is_file():
                 add(fatals, "broken-local-image", "相对图片路径不存在", src)
             else:
                 add(warnings, "local-image", "本地图片只能用于预览，发布前必须上传", src)
@@ -243,7 +253,8 @@ def audit(path: Path, manuscript: Path | None = None) -> dict[str, Any]:
     if emphasis_count > body_paragraphs:
         add(warnings, "over-emphasis", "强强调数量超过主要正文段数，可能形成模板感")
 
-    compatibility_score = max(0, 100 - len(fatals) * 25 - min(30, len(parser.images) and sum(1 for i in parser.images if i["src"].startswith("http://")) * 2))
+    insecure_count = sum(item["code"] == "insecure-image" for item in warnings)
+    compatibility_score = max(0, 100 - len(fatals) * 25 - min(30, insecure_count * 2))
     editorial_score = max(0, 100 - min(60, len(editorial) * 4))
     readiness = "fail" if fatals else ("review" if warnings else "pass")
     return {

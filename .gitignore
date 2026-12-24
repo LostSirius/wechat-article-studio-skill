@@ -12,6 +12,9 @@ dist/
 .wheel-check/
 .install-check/
 output/
+/gallery/
+/web-images/
+/cdn_map.json
 *.candidate.gif
 .DS_Store
 Thumbs.db

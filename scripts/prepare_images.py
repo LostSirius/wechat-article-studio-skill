@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 from pathlib import Path
 
 from PIL import Image, ImageCms, ImageOps
@@ -40,29 +41,30 @@ def resize(im: Image.Image, max_long_edge: int) -> Image.Image:
     )
 
 
+def export_path(source: Path, destination: Path) -> Path:
+    # Read the PNG header before writing anything so name collisions fail up front.
+    if source.suffix.lower() == ".png":
+        with Image.open(source) as image:
+            if image.has_transparency_data:
+                return destination.with_suffix(".png")
+    return destination.with_suffix(".jpg")
+
+
 def process(source: Path, destination: Path, max_long_edge: int, quality: int) -> dict:
     with Image.open(source) as opened:
         original_size = list(opened.size)
         corrected = ImageOps.exif_transpose(opened)
         corrected_size = list(corrected.size)
-        alpha = corrected.getchannel("A") if "A" in corrected.getbands() else None
         output = resize(to_srgb(corrected), max_long_edge)
-        if alpha is not None:
-            alpha = alpha.resize(output.size, Image.Resampling.LANCZOS)
-            output.putalpha(alpha)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        if source.suffix.lower() == ".png" and alpha is not None:
-            output.save(
-                destination.with_suffix(".png"),
-                "PNG",
-                optimize=True,
-                icc_profile=SRGB_ICC,
-            )
-            actual = destination.with_suffix(".png")
+        if destination.suffix == ".png":
+            # Indexed PNGs can encode transparency in a palette instead of an A band.
+            alpha = corrected.convert("RGBA").getchannel("A")
+            output.putalpha(alpha.resize(output.size, Image.Resampling.LANCZOS))
+            output.save(destination, "PNG", optimize=True, icc_profile=SRGB_ICC)
         else:
-            actual = destination.with_suffix(".jpg")
-            output.convert("RGB").save(
-                actual,
+            output.save(
+                destination,
                 "JPEG",
                 quality=quality,
                 subsampling=0,
@@ -70,15 +72,15 @@ def process(source: Path, destination: Path, max_long_edge: int, quality: int) -
                 progressive=True,
                 icc_profile=SRGB_ICC,
             )
-        with Image.open(actual) as saved:
+        with Image.open(destination) as saved:
             output_size = list(saved.size)
         return {
             "source": str(source),
-            "output": str(actual),
+            "output": str(destination),
             "original_size": original_size,
             "exif_corrected_size": corrected_size,
             "output_size": output_size,
-            "output_bytes": actual.stat().st_size,
+            "output_bytes": destination.stat().st_size,
             "low_resolution_warning": max(corrected_size) < 1080,
         }
 
@@ -92,26 +94,44 @@ def main() -> int:
     args = parser.parse_args()
     source_dir = args.input_dir.resolve()
     output_dir = args.output_dir.resolve()
-    if source_dir == output_dir:
-        raise ValueError("input_dir and output_dir must differ; originals are never overwritten")
+    if not source_dir.is_dir():
+        parser.error(f"Input directory not found: {source_dir}")
+    if source_dir.is_relative_to(output_dir):
+        parser.error("output_dir must not be the input directory or its parent")
     if not 1 <= args.quality <= 95:
         raise ValueError("quality must be between 1 and 95")
     if args.max_long_edge < 640:
         raise ValueError("max-long-edge below 640 px is unsuitable for article images")
 
-    records = []
+    # Exclude previous exports even when the output directory is inside the input.
+    sources = []
+    for root, dirs, files in os.walk(source_dir):
+        directory = Path(root)
+        dirs[:] = [name for name in dirs if directory / name != output_dir]
+        sources.extend(directory / name for name in files)
+
+    planned: dict[Path, Path] = {}
     skipped = []
-    for source in sorted(path for path in source_dir.rglob("*") if path.is_file()):
+    for source in sorted(sources):
         suffix = source.suffix.lower()
         relative = source.relative_to(source_dir)
         if suffix in STILL_EXTENSIONS:
-            destination = output_dir / relative
-            records.append(process(source, destination, args.max_long_edge, args.quality))
+            destination = export_path(source, output_dir / relative)
+            if destination in planned:
+                parser.error(
+                    f"Output collision: {planned[destination]} and {source} both map to "
+                    f"{destination}. Rename one source and retry."
+                )
+            planned[destination] = source
         elif suffix in ANIMATED_EXTENSIONS:
             skipped.append({"source": str(source), "reason": "animated GIF requires slideshow or explicit copy decision"})
         else:
             skipped.append({"source": str(source), "reason": "unsupported extension"})
 
+    records = [
+        process(source, destination, args.max_long_edge, args.quality)
+        for destination, source in planned.items()
+    ]
     report = {
         "input_dir": str(source_dir),
         "output_dir": str(output_dir),

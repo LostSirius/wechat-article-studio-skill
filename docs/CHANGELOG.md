@@ -5,6 +5,13 @@ and uses semantic versioning for public releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- Image export now detects conflicting destinations before writing, skips nested output
+  directories on repeat runs and preserves palette-based PNG transparency.
+- The renderer and audit now require the exact HTTPS WeChat image host and flag
+  embedded or temporary images for upload, consistent with the preview.
+
 ### Added
 
 - Third-party dependency and generated-artwork license notices.
@@ -25,6 +32,7 @@ and uses semantic versioning for public releases.
 
 ### Changed
 
+- Updated the tested `imageio-ffmpeg` pin to 0.8.2 and allowed the 0.8 series in package installs.
 - Moved `README_EN.md` and `CHANGELOG.md` into `docs/` and `NOTICE.md` into `docs/legal/`,
   leaving only files that GitHub or packaging tools require at the repository root.
 - The layout guide now states that the user's brief decides the visual direction and maps

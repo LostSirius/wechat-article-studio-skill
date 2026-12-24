@@ -40,6 +40,12 @@ python scripts/prepare_images.py original-images web-images
 
 This corrects EXIF orientation, converts color to sRGB, embeds an sRGB ICC profile, exports JPEG with 4:4:4 chroma, limits the long edge, and writes a report. It never overwrites originals. Use the web copies in the manuscript; use originals only as the source for a new crop/GIF.
 
+Use a separate output directory or a subdirectory of the originals. Repeat runs skip the
+output subtree. Transparent PNGs stay in PNG format, including indexed images with a
+transparent palette entry. If two files would generate the same path (for example,
+`photo.jpg` and an opaque `photo.png`), the command stops before writing any images.
+Rename one input file or place it in its own subdirectory.
+
 ## Clipboard and WeChat delivery
 
 Keep image preparation separate from image delivery:

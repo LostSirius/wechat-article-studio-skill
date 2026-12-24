@@ -35,7 +35,7 @@ Core capabilities:
 - EXIF correction, embedded sRGB ICC, and JPEG 4:4:4 export;
 - subject-aware cover/contain slideshow GIF generation;
 - synthetic regressions on Windows, Ubuntu, and macOS plus repository hygiene scanning;
-- eight Python CLIs plus one lightweight version module under `scripts/`.
+- eight Python CLIs, version metadata and shared image source checks under `scripts/`.
 
 ## Install and test
 
@@ -72,6 +72,9 @@ discovery, triggers, permissions, and context loading vary. Only the Cursor layo
 Python workflow are tested here.
 
 ## Quick start
+
+Activate the virtual environment first with `source .venv/bin/activate` on macOS or
+Linux, or `./.venv/Scripts/Activate.ps1` in PowerShell. Use `python` in PowerShell.
 
 ```bash
 python3 scripts/build.py examples/manuscript.json --output-dir output --no-screenshots

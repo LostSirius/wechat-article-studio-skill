@@ -150,6 +150,40 @@ def audit_fragment(path: Path) -> dict:
     return json.loads(result.stdout)
 
 
+def image_sources_test(temp: Path) -> dict:
+    """Use the same synthetic images for the build report and HTML audit."""
+    cdn = "https://" + "mmbiz.qpic.cn/"
+    cases = [
+        (cdn + "a.jpg", None),
+        (cdn.upper() + "b.jpg", None),
+        ("https://example.invalid/mmbiz.qpic.cn/c.jpg", "external-image"),
+        ("https://mmbiz.qpic.cn.example.invalid/d.jpg", "external-image"),
+        ("HTTP://" + "mmbiz.qpic.cn/e.jpg", "insecure-image"),
+        ("data:image/png;base64,AA==", "local-image"),
+        ("blob:https://example.invalid/f", "local-image"),
+    ]
+    base = json.loads((EVALS / "academic-news.json").read_text(encoding="utf-8"))
+    base["sections"][0]["blocks"] = [
+        {"type": "image", "src": src, "alt": "Synthetic image"} for src, _ in cases
+    ]
+    manuscript = temp / "image-sources.json"
+    manuscript.write_text(json.dumps(base), encoding="utf-8")
+    output = temp / "image-sources"
+    run([sys.executable, str(SCRIPTS / "build.py"), str(manuscript),
+         "--output-dir", str(output), "--no-screenshots"])
+    audit = json.loads((output / "audit.json").read_text(encoding="utf-8"))
+    report = json.loads((output / "article.render-report.json").read_text(encoding="utf-8"))
+    if [w["code"] for w in audit["warnings"]] != [code for _, code in cases if code]:
+        raise AssertionError(f"Unexpected image warnings: {audit['warnings']}")
+    if report["assets_requiring_wechat_upload"] != [src for src, code in cases if code]:
+        raise AssertionError("Renderer and audit disagree on pending uploads")
+    if report["external_images_need_wechat_transfer"] != [
+        src for src, code in cases if code in {"external-image", "insecure-image"}
+    ]:
+        raise AssertionError("Incorrect external image list")
+    return {"cases": len(cases)}
+
+
 def style_matrix_test(temp: Path) -> dict:
     """Every preset and every component variant must stay inside the strict WeChat profile."""
     sys.path.insert(0, str(SCRIPTS))
@@ -294,12 +328,36 @@ def image_prepare_test(temp: Path) -> dict:
             raise AssertionError("prepared image has no embedded ICC profile")
         if JpegImagePlugin.get_sampling(result) != 0:
             raise AssertionError("prepared JPEG is not 4:4:4")
-        return {
+        summary = {
             "size": list(result.size),
             "icc": True,
             "subsampling": "4:4:4",
             "report": (output / "image-report.json").exists(),
         }
+
+    nested = source / "web"
+    command = [sys.executable, str(SCRIPTS / "prepare_images.py"), str(source), str(nested)]
+    image.save(source / "large.png")
+    conflict = run(command, expected={2})
+    if "Output collision" not in conflict.stderr or nested.exists():
+        raise AssertionError("Duplicate output names must be rejected before export")
+
+    palette = Image.new("P", (2, 1))
+    palette.putpalette([255, 0, 0, 0, 255, 0])
+    palette.putdata([0, 1])
+    palette.save(source / "large.png", transparency=0)
+    run(command)
+    run(command)
+    report = json.loads((nested / "image-report.json").read_text(encoding="utf-8"))
+    if len(report["processed"]) != 2 or report["skipped"] or (nested / "web").exists():
+        raise AssertionError("Previous exports were processed as new sources")
+    with Image.open(nested / "large.png") as saved:
+        if saved.getchannel("A").tobytes() != bytes([0, 255]):
+            raise AssertionError("Indexed PNG transparency was lost")
+    run([sys.executable, str(SCRIPTS / "prepare_images.py"), str(nested), str(source)],
+        expected={2})
+    summary.update(collision_rejected=True, nested_rerun=True, palette_alpha=True)
+    return summary
 
 
 def main() -> int:
@@ -318,6 +376,7 @@ def main() -> int:
             hygiene = "skipped"
         result = {"fixtures": fixture_reports, "invalid_html_rejected": True, "repository_hygiene": hygiene}
         result["cdn_map"] = cdn_map_test(temp)
+        result["image_sources"] = image_sources_test(temp)
         result["style_matrix"] = style_matrix_test(temp)
         result["gallery"] = gallery_test(temp)
         result["image_prepare"] = image_prepare_test(temp)

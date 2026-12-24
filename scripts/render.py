@@ -24,6 +24,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
+if __package__:
+    from .image_sources import image_source
+else:
+    from image_sources import image_source
+
 
 PALETTE_KEYS = ("paper", "card", "ink", "text", "muted", "accent", "soft", "line")
 SANS = "PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif"
@@ -671,6 +676,7 @@ class Renderer:
 
     def render(self) -> tuple[str, dict[str, Any]]:
         fragment = self.compose(placeholder=False)
+        pending = [item["src"] for item in self.images if image_source(item["src"]) != "wechat"]
         report = {
             "theme": self.name,
             "style": self.s,
@@ -679,18 +685,9 @@ class Renderer:
             "blocks": self.block_counts,
             "images": self.images,
             "external_images_need_wechat_transfer": [
-                item["src"]
-                for item in self.images
-                if item["src"].startswith(("http://", "https://"))
-                and "mmbiz.qpic.cn" not in item["src"]
+                src for src in pending if image_source(src) in {"http", "https"}
             ],
-            "assets_requiring_wechat_upload": [
-                item["src"]
-                for item in self.images
-                if item["src"]
-                and not item["src"].startswith("data:")
-                and "mmbiz.qpic.cn" not in item["src"]
-            ],
+            "assets_requiring_wechat_upload": pending,
         }
         return fragment, report
 
