@@ -14,6 +14,8 @@ and uses semantic versioning for public releases.
 
 ### Added
 
+- Run `scripts/gallery.py --single-file` with a manuscript to compare presets in one
+  offline HTML file. CI exports a comparison of the fictional campus sound map.
 - Third-party dependency and generated-artwork license notices.
 - Monthly Dependabot checks for Python packages and GitHub Actions.
 - macOS to the Python 3.10/3.12 CI matrix.

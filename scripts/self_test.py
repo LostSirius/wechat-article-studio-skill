@@ -267,7 +267,24 @@ def gallery_test(temp: Path) -> dict:
     for name in ("academy", "campus", "ink"):
         if not (output / name / "article.preview.html").exists():
             raise AssertionError(f"gallery did not render preset {name}")
-    return {"presets": 3}
+    single = temp / "comparison"
+    manuscript = json.loads((ROOT / "examples" / "sound-map.json").read_text(encoding="utf-8"))
+    manuscript["title"] = "Synthetic __WIDTH__ </script> & __THEMES__"
+    manuscript["hero"] = {"src": "https://example.invalid/a/photo.jpg", "alt": "Synthetic"}
+    source = temp / "comparison.json"
+    source.write_text(json.dumps(manuscript), encoding="utf-8")
+    command = [sys.executable, str(SCRIPTS / "gallery.py"), str(source),
+               "--single-file", "--output-dir", str(single)]
+    result = run(command)
+    if len(json.loads(result.stdout)["presets"]) != 8 or list(single.iterdir()) != [single / "index.html"]:
+        raise AssertionError("Single-file comparison did not include all themes in one file")
+    page = (single / "index.html").read_text(encoding="utf-8")
+    if page.count("</script>") != 1 or "example.invalid" in page or "此处插入图片" not in page:
+        raise AssertionError("Expected escaped titles and local placeholders")
+    if "Synthetic __WIDTH__" not in page or "__THEMES__" not in page:
+        raise AssertionError("Template substitution modified manuscript text")
+    run(command + ["--cdn-map", "unused.json"], expected={2})
+    return {"presets": 3, "single_file_presets": 8}
 
 
 def slideshow_test(temp: Path) -> dict:

@@ -4,7 +4,7 @@
 
 # WeChat Article Studio
 
-> 面向微信公众号长文的本地编辑工作流：把事实控制、中文编辑、内容型排版、图片处理、严格 HTML 审计和微信交付检查放在同一条可复现流水线上。
+把一篇中文稿件排成适合微信公众号的长文。用同一份 JSON 比较 8 种版式，检查图片能否随正文复制，导出含图、无图和导入版 HTML。稿件在本地处理，发布前由你在微信里确认。
 
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License MIT](https://img.shields.io/badge/License-MIT-2f855a)](LICENSE)
@@ -13,20 +13,26 @@
 
 [GitHub](https://github.com/LostSirius/wechat-article-studio-skill) · [English](docs/README_EN.md) · [架构](docs/ARCHITECTURE.md) · [微信兼容边界](docs/WECHAT-COMPATIBILITY.md) · [评测方法](docs/BENCHMARK.md)
 
-## 定位
+## 先试排一篇稿件
 
-它不是“给 Markdown 换一套颜色”的模板仓库。Skill 先要求建立事实证据、识别目标账号的语气和信息结构，再选择有限的内容组件；脚本负责确定性渲染、图片标准化、GIF 合成和严格兼容审计。
+用虚构的校园手记[《闭上眼，校园有多大？》](examples/sound-map.json)试排。选择两套样式，调整预览宽度，看看同一句引语、同一张表格在手机上怎么呈现。
 
-适合：校园新闻、活动纪实、人物稿、访谈、品牌长文和已审稿件的格式化。它不会自动发布，也不会绕过微信编辑器的最终检查。
+**直接看效果**　登录 GitHub，打开 [main 的 CI 记录](https://github.com/LostSirius/wechat-article-studio-skill/actions/workflows/ci.yml?query=branch%3Amain)，选择最近一次成功运行，在 Artifacts 下载 `wechat-style-comparison`，解压后打开 `index.html`。样例保留 30 天。
 
-## 为什么不是又一个换色模板
+**在本地生成**　已有 Python 3.10 及以上版本时，在仓库根目录执行下面的命令。仅试排文字无需安装第三方包。
 
-- **事实先于文风**：先处理来源冲突、引语和不确定项，再做低 AI 痕迹编辑。
-- **组件服从内容**：时间线、引语、表格、信息卡只在提升理解时出现。
-- **写作与呈现分离**：UTF-8 JSON manuscript 是唯一内容输入，renderer 转成保守的内联样式 HTML。
-- **风格由你决定**：8 套预设只是起点，`style` 字段可逐项覆盖配色、报头、章节、图注、引语、段落与密度；Skill 负责把你要的方向做干净，不强加一种长相。
-- **真实交付边界**：浏览器里好看不等于微信里可发布；图片粘不过去时有无图版本和 HTML 导入两条备用路径。
-- **可复现测试**：公开仓库只含匿名合成夹具，Windows、Ubuntu 与 macOS 运行同一套回归。
+```bash
+python scripts/gallery.py examples/sound-map.json --single-file
+```
+
+打开 `gallery/index.html`。点击「复制预设名」，将它填入稿件的 `theme` 字段。单文件版会用编号代替图片，保留正文、图注与文件名。分享前请检查这些内容。
+
+| 你想做什么 | 从这里开始 |
+| --- | --- |
+| 准备稿件、核对来源和引语 | [编辑指南](guides/editorial.md) · [资料核验](guides/research.md) |
+| 处理图片、导出正文并检查排版 | [安装](#3-分钟安装) · [构建第一篇文章](#快速开始) |
+| 选择标题、图注和段落样式 | [预设与覆盖](guides/layout.md) |
+| 解决本地图片无法粘贴的问题 | [图片交付步骤](#图片粘不过去怎么办) |
 
 ## 核心能力
 
@@ -217,7 +223,7 @@ python scripts/gallery.py examples/manuscript.json --output-dir gallery
 python scripts/build.py MANUSCRIPT --output-dir output [--cdn-map MAP] [--no-screenshots]
 python scripts/render.py MANUSCRIPT --output-dir output [--cdn-map MAP]
 python scripts/render.py --list-presets
-python scripts/gallery.py MANUSCRIPT --output-dir gallery [--presets a,b,c] [--keep-style]
+python scripts/gallery.py MANUSCRIPT --output-dir gallery [--presets a,b,c] [--keep-style] [--single-file]
 python scripts/audit.py FRAGMENT --manuscript MANUSCRIPT [--json]
 python scripts/prepare_images.py INPUT_DIR OUTPUT_DIR
 python scripts/slideshow.py MANIFEST [--force]
@@ -254,9 +260,9 @@ python scripts/hygiene.py . --json
 ├── LICENSE · CITATION.cff      # 许可证与引用信息（GitHub 要求置于根目录）
 ├── pyproject.toml · requirements.txt
 ├── guides/                     # 编辑、排版、图片、质量与研究方法
-├── scripts/                    # 8 个 CLI、版本信息和图片来源判断
+├── scripts/                    # 8 个 CLI、排版对照、版本信息和图片来源判断
 ├── evals/                      # 4 个匿名合成夹具
-├── examples/manuscript.json
+├── examples/                   # 最小稿件和校园声音地图示例
 ├── assets/                     # 1600×450 横幅与 512×512 图标
 ├── docs/                       # 英文 README、CHANGELOG、架构、兼容性、评测
 │   └── legal/                  # NOTICE、第三方依赖与品牌图授权

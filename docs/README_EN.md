@@ -14,7 +14,21 @@ inline HTML, deterministic audits, and explicit publishing handoff.
 
 [GitHub](https://github.com/LostSirius/wechat-article-studio-skill) · [中文](../README.md) · [Architecture](ARCHITECTURE.md) · [Compatibility](WECHAT-COMPATIBILITY.md) · [Benchmark](BENCHMARK.md)
 
-## What makes it different
+## Try the layout comparison
+
+With Python 3.10+ in the repository root, run the following command. This preview
+only uses the standard library.
+
+```bash
+python scripts/gallery.py examples/sound-map.json --single-file
+```
+
+Open `gallery/index.html` to compare two of eight layouts at a time. Change the
+preview width, copy a preset name and set the manuscript's `theme`. The file uses
+numbered slots for pictures. Check the text, captions and filenames before sharing.
+For the image-bearing export and clipboard preview, follow the setup below.
+
+## Editorial workflow
 
 This is not a color-swap template. It starts with a source ledger and voice fingerprint,
 uses components only when the content needs them, keeps prose separate from presentation,

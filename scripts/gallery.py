@@ -81,14 +81,22 @@ def main() -> int:
     )
     parser.add_argument("--cdn-map", type=Path)
     parser.add_argument(
+        "--single-file", action="store_true",
+        help="write an offline index.html with switchable presets and numbered image slots",
+    )
+    parser.add_argument(
         "--keep-style",
         action="store_true",
         help="keep the manuscript style overrides instead of showing pure presets",
     )
     parser.add_argument("--width", type=int, default=390, help="iframe width in CSS pixels")
     args = parser.parse_args()
+    if args.single_file and args.cdn_map:
+        parser.error("--single-file uses image slots and cannot apply --cdn-map")
+    if args.width < 1:
+        parser.error("--width must be positive")
 
-    names = [name.strip() for name in args.presets.split(",") if name.strip()]
+    names = list(dict.fromkeys(name.strip() for name in args.presets.split(",") if name.strip()))
     unknown = [name for name in names if name not in PRESETS]
     if unknown:
         raise SystemExit(f"Unknown presets: {', '.join(unknown)}. Available: {', '.join(PRESETS)}")
@@ -100,6 +108,15 @@ def main() -> int:
         data.pop("style", None)
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    index_path = output / "index.html"
+    if args.single_file:
+        if __package__:
+            from .comparison import comparison_document
+        else:
+            from comparison import comparison_document
+        index_path.write_text(comparison_document(data, names, args.width), encoding="utf-8")
+        print(json.dumps({"index": str(index_path), "presets": names}, ensure_ascii=False, indent=2))
+        return 0
 
     entries: list[dict[str, str]] = []
     for name in names:
@@ -122,7 +139,6 @@ def main() -> int:
             }
         )
 
-    index_path = output / "index.html"
     index_path.write_text(
         index_document(str(data.get("title", "公众号文章")), entries, args.width), encoding="utf-8"
     )

@@ -1,5 +1,16 @@
 # Layout system
 
+## Compare before choosing
+
+From the project root, run `python scripts/gallery.py examples/sound-map.json --single-file`.
+Open `gallery/index.html` and compare the same paragraph and table at 375 and 414 px.
+Copy a preset name into `theme`. Add `--keep-style` to compare with your own overrides,
+or `--presets campus,ink` to narrow the selection.
+
+The single file contains text, captions and numbered image slots. Review it before
+sharing. For real images, CDN mapping and clipboard actions, omit `--single-file`
+and open the individual previews in the gallery folder.
+
 ## Art direction
 
 A polished article has one visual argument. It does not demonstrate every component in a library.
