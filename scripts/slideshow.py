@@ -117,7 +117,7 @@ def main() -> int:
     args = parser.parse_args()
     manifest_path = args.manifest.resolve()
     base = manifest_path.parent
-    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    data = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
     validate_manifest(data)
 
     width = int(data["width"])

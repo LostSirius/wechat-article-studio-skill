@@ -25,9 +25,9 @@ from typing import Any
 from urllib.parse import unquote
 
 if __package__:
-    from .image_sources import image_source
+    from .image_sources import image_source, preview_source
 else:
-    from image_sources import image_source
+    from image_sources import image_source, preview_source
 
 
 PALETTE_KEYS = ("paper", "card", "ink", "text", "muted", "accent", "soft", "line")
@@ -246,8 +246,14 @@ def resolve_style(manuscript: dict[str, Any]) -> dict[str, Any]:
 
 
 def asset_name(src: str) -> str:
+    # A data URL or a browser object identifier is not a filename. A token-only
+    # remote URL must not contribute a host or query to a shareable placeholder.
+    if image_source(src) == "embedded":
+        return ""
+    if image_source(src) in {"wechat", "https", "http"}:
+        src = re.sub(r"^https?://[^/?#]+", "", src, flags=re.I)
     cleaned = unquote(src.split("?")[0].split("#")[0])
-    return cleaned.replace("\\", "/").rstrip("/").split("/")[-1] or cleaned
+    return cleaned.replace("\\", "/").split("/")[-1]
 
 
 class Renderer:
@@ -697,15 +703,15 @@ class Renderer:
 
 
 def load_cdn_map(path: Path | None) -> dict[str, str]:
-    if path is None or not path.exists():
+    if path is None:
         return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict):
         raise ValueError("CDN map must be a JSON object of source-to-HTTPS URL pairs")
     return {
         str(key): str(value)
         for key, value in data.items()
-        if str(value).startswith("https://")
+        if isinstance(value, str) and re.fullmatch(r"https://[^/\s?#]+(?:[/?#][^\s]*)?", value, re.I)
     }
 
 
@@ -738,7 +744,13 @@ body{margin:0;background:#e9e6e1;font-family:Arial,sans-serif}
 .bar button{border:0;border-radius:6px;padding:9px 16px;margin:2px 3px;background:#fff;color:#111;cursor:pointer}
 .bar button.secondary{background:#d1d5db}
 .bar button:disabled{cursor:not-allowed;opacity:.45}
-#article-root{max-width:677px;margin:18px auto;background:#fff}
+#article-root{max-width:677px;margin:18px auto;background:#fff;overflow-wrap:anywhere}
+.bar button:focus-visible{outline:3px solid #5eead4;outline-offset:2px}
+@media (max-width:550px){
+ .bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px}
+ .bar button{min-height:40px;padding:6px 2px;font-size:12px;margin:0}
+ .bar .hint{grid-column:1 / -1;margin-top:0}
+}
 .hint{display:block;font-size:12px;line-height:1.6;margin-top:6px}
 .notice{max-width:649px;margin:12px auto 0;padding:10px 14px;border-radius:6px;font-size:13px;line-height:1.65;box-sizing:border-box}
 .notice-danger{color:#7f1d1d;background:#fef2f2;border:1px solid #fecaca}
@@ -754,7 +766,7 @@ body{margin:0;background:#e9e6e1;font-family:Arial,sans-serif}
 <button id="copy-noimage-button" class="secondary" onclick="copyWithoutImages()">复制无图版本</button>
 <button id="download-button" class="secondary" onclick="downloadHtml(false)">下载 HTML</button>
 <button id="download-noimage-button" class="secondary" onclick="downloadHtml(true)">下载无图 HTML</button>
-<span class="hint" id="status">正在检查图片来源…</span>
+<span class="hint" id="status" role="status">正在检查图片来源…</span>
 </div>
 <div class="notice notice-warn" id="asset-notice">浏览器预览能显示图片，不代表微信编辑器能够接收图片。</div>
 <div class="routes"><b>三条交付路径：</b>① 图片已有 HTTPS 链接时用「复制排版（含图片链接）」，粘贴后在微信里转存图片；② 图片只在本机时用「复制无图版本」，每张图会变成编号占位框，粘贴后在编辑器内按编号从素材库插入；③ 「下载 HTML」得到的文件可粘贴进 135编辑器顶部【HTML】代码模式，或用其「导入文章」功能；秀米没有整篇 HTML 导入入口，建议先在公众号后台保存草稿，再用秀米「导入公众号图文」。</div>
@@ -770,13 +782,7 @@ const NOTICE = document.getElementById('asset-notice');
 const WECHAT_CDN = /^https:\\/\\/mmbiz\\.qpic\\.cn\\//i;
 
 function resolveCdn(src){
- if(!src) return '';
- if(CDN[src]) return CDN[src];
- let decoded=src;
- try{decoded=decodeURIComponent(src);}catch(e){}
- if(CDN[decoded]) return CDN[decoded];
- const name=decoded.split('/').pop()||'';
- return CDN[name]||'';
+ return src && Object.prototype.hasOwnProperty.call(CDN,src) ? CDN[src] : '';
 }
 
 function classifyAssets(root){
@@ -821,7 +827,11 @@ function showAssetNotice(){
 }
 
 function mappedClone(){
- const clone=ROOT.cloneNode(true);
+ // Nodes in template.content stay inert. Replacing a URL for the clipboard
+ // must not fetch that resource as a side effect.
+ const template=document.createElement('template');
+ template.innerHTML='<div>'+ROOT.innerHTML+'</div>';
+ const clone=template.content.firstElementChild;
  clone.querySelectorAll('img').forEach((img)=>{
   const mapped=resolveCdn(img.getAttribute('src')||'')||resolveCdn(img.src);
   if(mapped) img.setAttribute('src',mapped);
@@ -837,16 +847,26 @@ async function writeClipboard(html,text,successMessage){
   })]);
   STATUS.textContent=successMessage;
  }catch(e){
-  const holder=document.createElement('div');
-  holder.innerHTML=html;
-  holder.style.position='fixed';
-  holder.style.left='-9999px';
-  document.body.appendChild(holder);
-  const range=document.createRange();range.selectNodeContents(holder);
-  const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
-  document.execCommand('copy');sel.removeAllRanges();
-  holder.remove();
-  STATUS.textContent=successMessage+'（兼容模式）';
+  // Use the copy event without mounting an HTML fragment that might load images.
+  let wrote=false;
+  const copy=(event)=>{
+   if(!event.clipboardData) return;
+   event.preventDefault();
+   event.clipboardData.setData('text/plain',text);
+   event.clipboardData.setData('text/html',html);
+   wrote=true;
+  };
+  let copied=false;
+  document.addEventListener('copy',copy);
+  try {
+   copied=document.execCommand('copy') && wrote;
+  } catch(_) {
+   copied=false;
+  } finally {
+   document.removeEventListener('copy',copy);
+  }
+  STATUS.textContent=copied ? successMessage+'（兼容模式）'
+   :'浏览器阻止了复制。请下载对应版本的 HTML，或允许剪贴板访问后重试。';
  }
 }
 
@@ -885,7 +905,7 @@ function downloadHtml(withoutImages){
   ?'已下载无图 HTML；可导入编辑器后再插入素材库图片'
   :'已下载 HTML；导入编辑器后仍需把图片换成微信素材库地址';
 }
-window.addEventListener('load',showAssetNotice);
+showAssetNotice();
 </script>
 </body>
 </html>
@@ -898,12 +918,102 @@ def preview_document(
     cdn_map: dict[str, str] | None = None,
     noimage_fragment: str | None = None,
 ) -> str:
-    page = PREVIEW_TEMPLATE
-    page = page.replace("__TITLE_JSON__", js_json(title))
-    page = page.replace("__TITLE__", esc(title))
-    page = page.replace("__CDN__", js_json(cdn_map or {}))
-    page = page.replace("__NOIMAGE__", js_json(noimage_fragment or ""))
-    return page.replace("__FRAGMENT__", fragment)
+    values = {
+        "__TITLE_JSON__": js_json(title),
+        "__TITLE__": esc(title),
+        "__CDN__": js_json(cdn_map or {}),
+        "__NOIMAGE__": js_json(noimage_fragment or ""),
+        "__FRAGMENT__": fragment,
+    }
+    # Substitute only tokens from the template, never reprocess article text.
+    return re.sub("|".join(values), lambda match: values[match[0]], PREVIEW_TEMPLATE)
+
+
+def load_manuscript(path: Path) -> dict[str, Any]:
+    value = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(value, dict):
+        raise ValueError("Manuscript must be a JSON object")
+    return value
+
+
+def prepare_sources(
+    data: dict[str, Any], source_dir: Path, output_dir: Path, cdn: dict[str, str]
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Return a fresh manuscript and only the mappings used in this preview."""
+    rendered: dict[str, str] = {}
+    aliases: dict[str, set[str]] = {}
+
+    def image(item: dict) -> dict:
+        src = str(item.get("src", "")).strip()
+        path = preview_source(src, source_dir, output_dir)
+        rendered[src] = path
+        aliases.setdefault(asset_name(src), set()).add(path)
+        return {**item, "src": path}
+
+    result = dict(data)
+    for key in ("hero", "footer_image"):
+        if data.get(key):
+            result[key] = image(data[key])
+    sections = data.get("sections")
+    if not isinstance(sections, list):
+        raise ValueError("Manuscript sections must be a nonempty list")
+    result["sections"] = []
+    for section in sections:
+        blocks = section.get("blocks") or []
+        result["sections"].append({
+            **section,
+            "blocks": [
+                image(b) if isinstance(b, dict) and b.get("type") == "image" else b
+                for b in blocks
+            ],
+        })
+
+    mapped = {}
+    for raw, path in rendered.items():
+        name = asset_name(raw)
+        candidates = [raw, unquote(raw), path, unquote(path)]
+        # Do not map two different photos to the same file by basename.
+        if name and len(aliases[name]) == 1:
+            candidates.append(name)
+        for key in candidates:
+            if key in cdn:
+                mapped[path] = cdn[key]
+                break
+    return result, mapped
+
+
+def render_outputs(
+    data: dict[str, Any], output: Path, source_dir: Path, cdn_path: Path | None = None,
+    *, save_manuscript: bool = False,
+) -> list[Path]:
+    default_map = output / "cdn_map.json"
+    mapping = load_cdn_map(cdn_path or (default_map if default_map.exists() else None))
+    prepared, approved = prepare_sources(data, source_dir, output, mapping)
+    renderer = Renderer(prepared)
+    fragment, report = renderer.render()
+    noimage = renderer.render_without_images()
+    title = str(data.get("title", "公众号文章"))
+    paths = {
+        "fragment": output / "article.fragment.html",
+        "noimage": output / "article.noimage.html",
+        "import_document": output / "article.import.html",
+        "preview": output / "article.preview.html",
+    }
+    report["outputs"] = {key: str(path) for key, path in paths.items()}
+    report_path = output / "article.render-report.json"
+    files = {
+        paths["fragment"]: fragment,
+        paths["noimage"]: noimage,
+        paths["import_document"]: import_document(fragment, title),
+        paths["preview"]: preview_document(fragment, title, approved, noimage),
+        report_path: json.dumps(report, ensure_ascii=False, indent=2),
+    }
+    if save_manuscript:
+        files[output / "manuscript.json"] = json.dumps(prepared, ensure_ascii=False, indent=2)
+    output.mkdir(parents=True, exist_ok=True)
+    for path, content in files.items():
+        path.write_text(content, encoding="utf-8")
+    return list(files)
 
 
 def main() -> int:
@@ -922,34 +1032,13 @@ def main() -> int:
         }
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0
-    data = json.loads(args.manuscript.read_text(encoding="utf-8"))
-    renderer = Renderer(data)
-    fragment, report = renderer.render()
-    noimage = renderer.render_without_images()
-    title = str(data.get("title", "公众号文章"))
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    fragment_path = args.output_dir / "article.fragment.html"
-    noimage_path = args.output_dir / "article.noimage.html"
-    import_path = args.output_dir / "article.import.html"
-    preview_path = args.output_dir / "article.preview.html"
-    report_path = args.output_dir / "article.render-report.json"
-    cdn_map = load_cdn_map(args.cdn_map or (args.output_dir / "cdn_map.json"))
-    fragment_path.write_text(fragment, encoding="utf-8")
-    noimage_path.write_text(noimage, encoding="utf-8")
-    import_path.write_text(import_document(fragment, title), encoding="utf-8")
-    preview_path.write_text(preview_document(fragment, title, cdn_map, noimage), encoding="utf-8")
-    report["outputs"] = {
-        "fragment": str(fragment_path),
-        "noimage": str(noimage_path),
-        "import_document": str(import_path),
-        "preview": str(preview_path),
-    }
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(fragment_path)
-    print(noimage_path)
-    print(import_path)
-    print(preview_path)
-    print(report_path)
+    try:
+        data = load_manuscript(args.manuscript)
+        paths = render_outputs(data, args.output_dir, args.manuscript.resolve().parent, args.cdn_map)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(str(exc)) from None
+    for path in paths:
+        print(path)
     return 0
 
 

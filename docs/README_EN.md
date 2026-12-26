@@ -121,6 +121,13 @@ files. When unresolved local images remain, the preview disables the image-beari
 offers “copy without images” (each image becomes a numbered slot for material-library
 insertion) and HTML downloads for 135editor's 【HTML】 code mode; Xiumi has no whole-article
 HTML import, so route through a WeChat draft and “导入公众号图文”. An optional
+Manuscripts and URL maps accept UTF-8 JSON with or without a BOM. Relative
+images are resolved from the manuscript folder and rebased for each preview.
+Keep the original image folders alongside the source when moving the project.
+When a file is only present in the output directory, the original relative
+URL still works. Map photos with matching filenames by their full source paths.
+Only mappings used by the article are embedded in the preview.
+
 `--cdn-map cdn_map.json` can substitute approved HTTPS URLs, but non-WeChat URLs still require
 transfer/re-upload in the editor. Before publishing, confirm final `mmbiz.qpic.cn` delivery
 and run a phone preview.

@@ -154,8 +154,9 @@ python3 scripts/build.py examples/manuscript.json --output-dir output --no-scree
 python3 scripts/audit.py output/article.fragment.html --manuscript examples/manuscript.json
 ```
 
-如需在复制时把本地图片路径替换为已批准的 HTTPS 地址，可增加
-`--cdn-map cdn_map.json`。这只替换 URL，不会自动上传图片到微信。
+稿件和 CDN 映射表均接受带或不带 BOM 的 UTF-8 JSON。本地图片的相对路径优先从稿件所在目录查找。例如，稿件旁有 `照片/封面 图.png` 时，图片字段可写成 `"src": "照片/封面 图.png"`。预览和常规画廊会把地址换算到各自的输出目录，原图留在原处。若稿件目录没有对应文件，仍可使用原先相对输出目录的写法。移动整个项目时请一并保留图片。
+
+加上 `--cdn-map cdn_map.json` 后，复制或下载含图正文时会使用映射表里的 HTTPS 地址。优先使用稿件中的完整路径作为键。如果两张图同名，请分别按路径映射，程序会忽略有歧义的文件名匹配。预览仅嵌入本篇用到的映射。上传素材和微信手机预览仍需自行完成。
 
 拿不定风格时，先把同一份稿件渲染成 8 个预设并排比较：
 

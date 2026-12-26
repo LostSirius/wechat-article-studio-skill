@@ -287,6 +287,53 @@ def gallery_test(temp: Path) -> dict:
     return {"presets": 3, "single_file_presets": 8}
 
 
+def portable_article_test(temp: Path) -> dict:
+    """Local articles can live outside their output and include non-ASCII paths."""
+    draft = temp / "稿件 目录"
+    draft.mkdir()
+    images = ["A/同名 图.png", "B/同名 图.png"]
+    for path in images:
+        file = draft / path
+        file.parent.mkdir()
+        Image.new("RGB", (8, 6), (18, 45, 71)).save(file)
+    data = json.loads((EVALS / "academic-news.json").read_text(encoding="utf-8"))
+    data["title"] = "Literal __CDN__ __NOIMAGE__ __FRAGMENT__"
+    data["hero"] = {"src": images[0], "alt": "First"}
+    data["footer_image"] = {"src": images[1], "alt": "Second"}
+    manuscript = draft / "稿件.json"
+    manuscript.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8-sig")
+    mapping = draft / "cdn.json"
+    mapped = "https://example.invalid/first.png"
+    mapping.write_text(json.dumps({
+        images[0]: mapped, "同名 图.png": "https://example.invalid/ambiguous.png",
+        "unused.png": "https://example.invalid/unused.png",
+    }), encoding="utf-8-sig")
+    out = temp / "分离输出"
+    run([sys.executable, str(SCRIPTS / "build.py"), str(manuscript),
+         "--output-dir", str(out), "--cdn-map", str(mapping), "--no-screenshots"])
+    preview = (out / "article.preview.html").read_text(encoding="utf-8")
+    if mapped not in preview or "ambiguous.png" in preview or "unused.png" in preview:
+        raise AssertionError("Only approved, unambiguous mappings for this article should be embedded")
+    if data["title"] not in preview or preview.count("</script>") != 1:
+        raise AssertionError("Template substitution affected manuscript text")
+    gallery = temp / "分离画廊"
+    run([sys.executable, str(SCRIPTS / "gallery.py"), str(manuscript),
+         "--output-dir", str(gallery), "--presets", "campus,ink"])
+    for name in ("campus", "ink"):
+        result = audit_fragment(gallery / name / "article.fragment.html")
+        if result["fatal"]:
+            raise AssertionError("A gallery image no longer resolves from its preset directory")
+    data["hero"]["src"] = "data:image/png;base64,cHJpdmF0ZQ=="
+    data["footer_image"]["src"] = "blob:https://example.invalid/temporary-id"
+    manuscript.write_text(json.dumps(data), encoding="utf-8-sig")
+    run([sys.executable, str(SCRIPTS / "gallery.py"), str(manuscript),
+         "--output-dir", str(gallery), "--single-file"])
+    comparison = (gallery / "index.html").read_text(encoding="utf-8")
+    if "cHJpdmF0ZQ" in comparison or "temporary-id" in comparison:
+        raise AssertionError("Image data leaked into a numbered image slot")
+    return {"bom": True, "relative_images": len(images), "ambiguous_names_rejected": True}
+
+
 def slideshow_test(temp: Path) -> dict:
     images = temp / "images"
     images.mkdir()
@@ -396,6 +443,7 @@ def main() -> int:
         result["image_sources"] = image_sources_test(temp)
         result["style_matrix"] = style_matrix_test(temp)
         result["gallery"] = gallery_test(temp)
+        result["portable_article"] = portable_article_test(temp)
         result["image_prepare"] = image_prepare_test(temp)
         if args.with_slideshow:
             result["slideshow"] = slideshow_test(temp)

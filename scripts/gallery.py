@@ -11,31 +11,14 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import subprocess
-import sys
 from pathlib import Path
 
-try:  # installed as a package
+if __package__:
     from . import render as render_module
-except ImportError:  # run as a plain script
-    import render as render_module  # type: ignore[no-redef]
+else:
+    import render as render_module
 
-SCRIPTS = Path(__file__).resolve().parent
 PRESETS = render_module.PRESETS
-
-
-def run(command: list[str]) -> None:
-    environment = os.environ.copy()
-    environment["PYTHONIOENCODING"] = "utf-8"
-    environment["PYTHONUTF8"] = "1"
-    result = subprocess.run(
-        command, capture_output=True, text=True, encoding="utf-8", errors="replace", env=environment
-    )
-    if result.returncode != 0:
-        raise RuntimeError(
-            f"Command failed ({result.returncode}): {' '.join(command)}\n{result.stdout}\n{result.stderr}"
-        )
 
 
 def index_document(title: str, entries: list[dict[str, str]], width: int) -> str:
@@ -46,27 +29,30 @@ def index_document(title: str, entries: list[dict[str, str]], width: int) -> str
             f'<div class="head"><b>{render_module.esc(entry["name"])}</b>'
             f'<span>{render_module.esc(entry["label"])}</span></div>'
             f'<p class="brief">{render_module.esc(entry["brief"])}</p>'
-            f'<iframe src="{render_module.esc(entry["preview"])}" loading="lazy"></iframe>'
+            f'<iframe title="{render_module.esc(entry["label"])}预览" '
+            f'src="{render_module.esc(entry["preview"])}" loading="lazy"></iframe>'
             "</div>"
         )
     return (
         "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\" />\n"
+        '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
         f"<title>{render_module.esc(title)} · 风格对比</title>\n"
         "<style>\n"
         "body{margin:0;padding:18px;background:#e5e7eb;font-family:Arial,sans-serif;color:#111827}\n"
-        "h1{font-size:18px;margin:0 0 6px 0}\n"
+        "h1{font-size:18px;margin:0 0 6px 0;overflow-wrap:anywhere}\n"
         ".tip{font-size:13px;color:#4b5563;margin:0 0 16px 0;line-height:1.6}\n"
-        ".grid{display:flex;gap:16px;overflow-x:auto;padding-bottom:12px}\n"
+        ".grid{display:flex;gap:16px;overflow-x:auto;padding-bottom:12px;scroll-snap-type:x proximity}\n"
+        ".card{max-width:calc(100% - 2px);scroll-snap-align:start}\n"
         f".card{{flex:0 0 {width + 2}px;background:#fff;border:1px solid #d1d5db;border-radius:8px;overflow:hidden}}\n"
         ".head{display:flex;justify-content:space-between;align-items:baseline;padding:10px 12px 4px 12px;font-size:14px}\n"
         ".head span{font-size:12px;color:#6b7280}\n"
         ".brief{margin:0;padding:0 12px 10px 12px;font-size:12px;line-height:1.6;color:#4b5563;min-height:56px}\n"
-        f"iframe{{display:block;width:{width}px;height:820px;border:0;border-top:1px solid #e5e7eb}}\n"
+        "iframe{display:block;width:100%;height:820px;border:0;border-top:1px solid #e5e7eb}\n"
         "</style>\n</head>\n<body>\n"
         f"<h1>{render_module.esc(title)} · 风格对比</h1>\n"
         "<p class=\"tip\">同一份稿件、不同视觉方向。横向滚动比较，把想要的预设名写回稿件 <code>theme</code>；"
         "细节（配色、章节样式、图注、引语、段落缩进、密度）可再用 <code>style</code> 覆盖。</p>\n"
-        '<div class="grid">' + "".join(cards) + "</div>\n</body>\n</html>\n"
+        '<div class="grid" role="region" aria-label="排版预览" tabindex="0">' + "".join(cards) + "</div>\n</body>\n</html>\n"
     )
 
 
@@ -103,12 +89,23 @@ def main() -> int:
     if not names:
         raise SystemExit("No presets selected")
 
-    data = json.loads(args.manuscript.read_text(encoding="utf-8"))
+    try:
+        data = render_module.load_manuscript(args.manuscript)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    if args.cdn_map and not args.cdn_map.is_file():
+        parser.error("CDN map not found: " + str(args.cdn_map))
     if not args.keep_style:
         data.pop("style", None)
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
     index_path = output / "index.html"
+    source = args.manuscript.resolve()
+    generated = [index_path]
+    if not args.single_file:
+        generated.extend(output / name / "manuscript.json" for name in names)
+    if source in (path.resolve() for path in generated):
+        parser.error("Choose a different output directory to preserve the input manuscript")
     if args.single_file:
         if __package__:
             from .comparison import comparison_document
@@ -123,13 +120,12 @@ def main() -> int:
         variant = dict(data)
         variant["theme"] = name
         target = output / name
-        target.mkdir(parents=True, exist_ok=True)
-        manuscript_path = target / "manuscript.json"
-        manuscript_path.write_text(json.dumps(variant, ensure_ascii=False, indent=2), encoding="utf-8")
-        command = [sys.executable, str(SCRIPTS / "render.py"), str(manuscript_path), "--output-dir", str(target)]
-        if args.cdn_map:
-            command.extend(["--cdn-map", str(args.cdn_map.resolve())])
-        run(command)
+        try:
+            render_module.render_outputs(
+                variant, target, source.parent, args.cdn_map, save_manuscript=True
+            )
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
         entries.append(
             {
                 "name": name,

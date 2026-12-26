@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
-    from .image_sources import image_source
+    from .image_sources import image_source, local_image_path
 else:
-    from image_sources import image_source
+    from image_sources import image_source, local_image_path
 
 
 ALLOWED_TAGS = {"section", "p", "span", "table", "tbody", "tr", "td", "img", "br"}
@@ -159,7 +159,7 @@ def audit(path: Path, manuscript: Path | None = None) -> dict[str, Any]:
     manuscript_data: dict[str, Any] | None = None
     quote_sources: list[str] = []
     if manuscript:
-        manuscript_data = json.loads(manuscript.read_text(encoding="utf-8"))
+        manuscript_data = json.loads(manuscript.read_text(encoding="utf-8-sig"))
         for section in manuscript_data.get("sections") or []:
             for block in section.get("blocks") or []:
                 if isinstance(block, dict) and block.get("type") == "quote":
@@ -210,8 +210,8 @@ def audit(path: Path, manuscript: Path | None = None) -> dict[str, Any]:
         elif kind == "embedded":
             add(warnings, "local-image", "内嵌或临时图片发布前必须上传到微信素材库")
         elif kind == "local":
-            candidate = (path.parent / src).resolve()
-            if not candidate.is_file():
+            candidate = local_image_path(src, path.parent)
+            if candidate is None or not candidate.is_file():
                 add(fatals, "broken-local-image", "相对图片路径不存在", src)
             else:
                 add(warnings, "local-image", "本地图片只能用于预览，发布前必须上传", src)
