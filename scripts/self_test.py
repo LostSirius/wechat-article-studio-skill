@@ -249,6 +249,8 @@ def style_matrix_test(temp: Path) -> dict:
 
 
 def gallery_test(temp: Path) -> dict:
+    import render
+
     output = temp / "gallery"
     run(
         [
@@ -269,7 +271,7 @@ def gallery_test(temp: Path) -> dict:
             raise AssertionError(f"gallery did not render preset {name}")
     single = temp / "comparison"
     manuscript = json.loads((ROOT / "examples" / "sound-map.json").read_text(encoding="utf-8"))
-    manuscript["title"] = "Synthetic __WIDTH__ </script> & __THEMES__"
+    manuscript["title"] = "Synthetic __WIDTH__ </script> & __THEMES__ __MODEL__"
     manuscript["hero"] = {"src": "https://example.invalid/a/photo.jpg", "alt": "Synthetic"}
     source = temp / "comparison.json"
     source.write_text(json.dumps(manuscript), encoding="utf-8")
@@ -281,9 +283,20 @@ def gallery_test(temp: Path) -> dict:
     page = (single / "index.html").read_text(encoding="utf-8")
     if page.count("</script>") != 1 or "example.invalid" in page or "此处插入图片" not in page:
         raise AssertionError("Expected escaped titles and local placeholders")
-    if "Synthetic __WIDTH__" not in page or "__THEMES__" not in page:
+    if "Synthetic __WIDTH__" not in page or "__THEMES__ __MODEL__" not in page:
         raise AssertionError("Template substitution modified manuscript text")
+    if 'data-chapter=' not in page or 'data-block ' not in page or 'id="sync"' not in page:
+        raise AssertionError("Missing paragraph navigation in the offline comparison")
+    if 'sandbox="allow-same-origin"' not in page or "allow-scripts" in page:
+        raise AssertionError("Preview frames should remain script-free")
+    plain = render.Renderer(manuscript).render_without_images()
+    if "data-chapter" in plain or "data-block" in plain:
+        raise AssertionError("Comparison markers must stay out of normal article HTML")
     run(command + ["--cdn-map", "unused.json"], expected={2})
+    source.write_text(json.dumps({**manuscript, "sections": []}), encoding="utf-8")
+    run(command, expected={2})
+    if (single / "index.html").read_text(encoding="utf-8") != page:
+        raise AssertionError("Invalid input replaced the previous comparison")
     return {"presets": 3, "single_file_presets": 8}
 
 

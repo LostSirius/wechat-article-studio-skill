@@ -23,8 +23,11 @@ only uses the standard library.
 python scripts/gallery.py examples/sound-map.json --single-file
 ```
 
-Open `gallery/index.html` to compare two of eight layouts at a time. Change the
-preview width, copy a preset name and set the manuscript's `theme`. The file uses
+Open `gallery/index.html` to compare two of eight layouts at a time. Jump to a section
+or scroll either preview to follow the same paragraph in both layouts. Uncheck
+the sync box to scroll independently. Switching presets or changing the preview
+width keeps your reading position where possible. Copy a preset name and set
+the manuscript's `theme`. The file uses
 numbered slots for pictures. Check the text, captions and filenames before sharing.
 For the image-bearing export and clipboard preview, follow the setup below.
 

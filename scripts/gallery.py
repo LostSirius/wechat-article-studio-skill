@@ -111,7 +111,11 @@ def main() -> int:
             from .comparison import comparison_document
         else:
             from comparison import comparison_document
-        index_path.write_text(comparison_document(data, names, args.width), encoding="utf-8")
+        try:
+            page = comparison_document(data, names, args.width)
+            index_path.write_text(page, encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
         print(json.dumps({"index": str(index_path), "presets": names}, ensure_ascii=False, indent=2))
         return 0
 
